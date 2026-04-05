@@ -3,6 +3,11 @@ module Api
     class TicketTiersController < ApplicationController
       skip_before_action :authenticate_user!, only: [:index]
 
+      before_action :set_event, only: [:create, :update, :destroy]
+      before_action :require_organizer_or_admin!, only: [:create, :update, :destroy]
+      before_action :authorize_event_management!, only: [:create, :update, :destroy]
+      before_action :set_ticket_tier, only: [:update, :destroy]
+
       def index
         event = Event.find(params[:event_id])
         tiers = event.ticket_tiers
@@ -21,8 +26,7 @@ module Api
       end
 
       def create
-        event = Event.find(params[:event_id])
-        tier = event.ticket_tiers.build(tier_params)
+        tier = @event.ticket_tiers.build(tier_params)
 
         if tier.save
           render json: tier, status: :created
@@ -32,22 +36,27 @@ module Api
       end
 
       def update
-        tier = TicketTier.find(params[:id])
-
-        if tier.update(tier_params)
-          render json: tier
+        if @tier.update(tier_params)
+          render json: @tier
         else
-          render json: { errors: tier.errors.full_messages }, status: :unprocessable_entity
+          render json: { errors: @tier.errors.full_messages }, status: :unprocessable_entity
         end
       end
 
       def destroy
-        tier = TicketTier.find(params[:id])
-        tier.destroy
+        @tier.destroy
         head :no_content
       end
 
       private
+
+      def set_event
+        @event = Event.find(params[:event_id])
+      end
+
+      def set_ticket_tier
+        @tier = @event.ticket_tiers.find(params[:id])
+      end
 
       def tier_params
         params.require(:ticket_tier).permit(:name, :price, :quantity, :sold_count, :sales_start, :sales_end)

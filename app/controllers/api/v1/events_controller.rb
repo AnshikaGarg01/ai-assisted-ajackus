@@ -3,6 +3,12 @@ module Api
     class EventsController < ApplicationController
       skip_before_action :authenticate_user!, only: [:index, :show]
 
+      prepend_before_action :optional_authenticate_user, only: [:show]
+
+      before_action :require_organizer_or_admin!, only: [:create, :update, :destroy]
+      before_action :set_event, only: [:update, :destroy]
+      before_action :authorize_event_management!, only: [:update, :destroy]
+
       def index
         events = Event.published.upcoming
 
@@ -48,7 +54,7 @@ module Api
       def show
         event = Event.find(params[:id])
 
-        render json: {
+        payload = {
           id: event.id,
           title: event.title,
           description: event.description,
@@ -73,6 +79,12 @@ module Api
             }
           }
         }
+
+        if include_bookmark_count?(event)
+          payload[:bookmark_count] = event.bookmarks.count
+        end
+
+        render json: payload
       end
 
       def create
@@ -87,22 +99,29 @@ module Api
       end
 
       def update
-        event = Event.find(params[:id])
-
-        if event.update(event_params)
-          render json: event
+        if @event.update(event_params)
+          render json: @event
         else
-          render json: { errors: event.errors.full_messages }, status: :unprocessable_entity
+          render json: { errors: @event.errors.full_messages }, status: :unprocessable_entity
         end
       end
 
       def destroy
-        event = Event.find(params[:id])
-        event.destroy
+        @event.destroy
         head :no_content
       end
 
       private
+
+      def include_bookmark_count?(event)
+        current_user.present? &&
+          (current_user.admin? ||
+            (current_user.organizer? && event.user_id == current_user.id))
+      end
+
+      def set_event
+        @event = Event.find(params[:id])
+      end
 
       def event_params
         params.require(:event).permit(:title, :description, :venue, :city,

@@ -13,6 +13,8 @@ Rails.application.routes.draw do
           post :cancel
         end
       end
+
+      resources :bookmarks, only: [:index, :create, :destroy]
     end
   end
 end

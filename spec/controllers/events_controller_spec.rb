@@ -24,6 +24,57 @@ RSpec.describe Api::V1::EventsController, type: :request do
     }
   end
 
+  describe "GET /api/v1/events/:id" do
+    let(:event) { create(:event, user: organizer, status: "published", starts_at: 2.weeks.from_now, ends_at: 2.weeks.from_now + 3.hours) }
+
+    it "does not include bookmark_count without authentication" do
+      get "/api/v1/events/#{event.id}"
+
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body).not_to have_key("bookmark_count")
+    end
+
+    it "does not include bookmark_count for an authenticated attendee" do
+      get "/api/v1/events/#{event.id}", headers: auth_headers(attendee)
+
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body).not_to have_key("bookmark_count")
+    end
+
+    it "includes bookmark_count for the event owner" do
+      create(:bookmark, user: attendee, event: event)
+      create(:bookmark, user: create(:user), event: event)
+
+      get "/api/v1/events/#{event.id}", headers: auth_headers(organizer)
+
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body["bookmark_count"]).to eq(2)
+    end
+
+    it "does not include bookmark_count when another organizer views the event" do
+      create(:bookmark, user: attendee, event: event)
+
+      get "/api/v1/events/#{event.id}", headers: auth_headers(other_organizer)
+
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body).not_to have_key("bookmark_count")
+    end
+
+    it "includes bookmark_count for an admin" do
+      create(:bookmark, user: attendee, event: event)
+
+      get "/api/v1/events/#{event.id}", headers: auth_headers(admin)
+
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body["bookmark_count"]).to eq(1)
+    end
+  end
+
   describe "GET /api/v1/events" do
     it "returns published upcoming events" do
       create(:event, status: "published", starts_at: 1.week.from_now, ends_at: 1.week.from_now + 3.hours)
